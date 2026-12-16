@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -10,6 +11,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  await Progress.load();
   runApp(const MyApp());
 }
 
@@ -78,10 +80,38 @@ const List<Level> levels = [
 
 const int memorizeSeconds = 30; // 원본을 보여주는 시간
 const int maxMistakes = 5; // 틀릴 수 있는 횟수
+const bool debugTools = true; // 개발용 버튼 (출시 전에는 false로 바꿔요)
 
-// 클리어 기록 (지금은 앱을 끄면 사라져요)
+// 클리어 기록 (폰에 저장돼서 앱을 껐다 켜도 남아요)
 class Progress {
+  static const String _key = 'cleared_stages';
   static final Set<int> cleared = {};
+
+  // 저장된 기록 불러오기
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_key) ?? [];
+    cleared
+      ..clear()
+      ..addAll(saved.map(int.parse));
+  }
+
+  // 클리어한 스테이지 저장하기
+  static Future<void> markCleared(int index) async {
+    cleared.add(index);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _key,
+      cleared.map((e) => e.toString()).toList(),
+    );
+  }
+
+  // 기록 전체 지우기 (개발용)
+  static Future<void> reset() async {
+    cleared.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
 
   // 첫 스테이지이거나, 바로 앞 스테이지를 클리어했으면 열려 있어요
   static bool isUnlocked(int index) {
@@ -211,6 +241,13 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
     }
   }
 
+  Future<void> _resetProgress() async {
+    await Progress.reset();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -220,6 +257,14 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         surfaceTintColor: Colors.transparent,
+        actions: [
+          if (debugTools)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: '기록 초기화 (개발용)',
+              onPressed: _resetProgress,
+            ),
+        ],
       ),
       body: GridView.builder(
         padding: const EdgeInsets.all(16),
@@ -386,7 +431,7 @@ class _GameScreenState extends State<GameScreen> {
         setState(() {
           _found.add(i);
           if (_cleared) {
-            Progress.cleared.add(_levelIndex);
+            Progress.markCleared(_levelIndex);
           }
         });
         return;
