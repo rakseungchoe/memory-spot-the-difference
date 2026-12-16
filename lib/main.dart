@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,7 +20,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: GameScreen(),
+      home: TitleScreen(),
     );
   }
 }
@@ -45,11 +46,25 @@ class Level {
   });
 }
 
-// 스테이지 목록. 새 스테이지는 여기에 추가하면 돼요.
+// 스테이지 목록. 위에서부터 STAGE 1, 2, 3 순서예요.
 const List<Level> levels = [
+  // 부엌
   Level(
-    originalImage: 'assets/images/level01_a.png',
-    changedImage: 'assets/images/level01_b.png',
+    originalImage: 'assets/images/kitchen_a.png',
+    changedImage: 'assets/images/kitchen_b.png',
+    aspectRatio: 1152 / 864,
+    answers: [
+      Answer(0.260, 0.799, 0.07), // 고양이 (사라진 자리)
+      Answer(0.890, 0.197, 0.05), // 시계 (사라진 자리)
+      Answer(0.777, 0.237, 0.05), // 창틀 위쪽 새
+      Answer(0.437, 0.150, 0.05), // 선반 위 주전자
+      Answer(0.326, 0.926, 0.05), // 강아지 밥그릇 (사라진 자리)
+    ],
+  ),
+  // 아이 방
+  Level(
+    originalImage: 'assets/images/kidsroom_a.png',
+    changedImage: 'assets/images/kidsroom_b.png',
     aspectRatio: 1152 / 864,
     answers: [
       Answer(0.577, 0.731, 0.05), // 오리
@@ -61,20 +76,231 @@ const List<Level> levels = [
   ),
 ];
 
-const int memorizeSeconds = 30;
-const bool showDebug = false; // 정답 위치를 맞출 때만 true, 나중에 false로 바꿔요
+const int memorizeSeconds = 30; // 원본을 보여주는 시간
+const int maxMistakes = 5; // 틀릴 수 있는 횟수
+
+// 클리어 기록 (지금은 앱을 끄면 사라져요)
+class Progress {
+  static final Set<int> cleared = {};
+
+  // 첫 스테이지이거나, 바로 앞 스테이지를 클리어했으면 열려 있어요
+  static bool isUnlocked(int index) {
+    return index == 0 || cleared.contains(index - 1);
+  }
+}
+
+// ───────────── 무궁화 그리기 ─────────────
+
+class FlowerPainter extends CustomPainter {
+  final Color petalColor;
+  final Color centerColor;
+  const FlowerPainter({required this.petalColor, required this.centerColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2;
+    final petalRadius = radius * 0.42;
+    final distance = radius * 0.55;
+
+    final petalPaint = Paint()..color = petalColor;
+    final edgePaint = Paint()
+      ..color = Color.lerp(petalColor, Colors.black, 0.15)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+
+    // 꽃잎 5장
+    for (int i = 0; i < 5; i++) {
+      final angle = -math.pi / 2 + i * 2 * math.pi / 5;
+      final petalCenter = Offset(
+        center.dx + math.cos(angle) * distance,
+        center.dy + math.sin(angle) * distance,
+      );
+      canvas.drawCircle(petalCenter, petalRadius, petalPaint);
+      canvas.drawCircle(petalCenter, petalRadius, edgePaint);
+    }
+
+    // 꽃심
+    canvas.drawCircle(center, radius * 0.34, Paint()..color = centerColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant FlowerPainter oldDelegate) {
+    return oldDelegate.petalColor != petalColor ||
+        oldDelegate.centerColor != centerColor;
+  }
+}
+
+// ───────────── 메인 화면 ─────────────
+
+class TitleScreen extends StatelessWidget {
+  const TitleScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 70,
+                height: 70,
+                child: CustomPaint(
+                  painter: FlowerPainter(
+                    petalColor: const Color(0xFFF48FB1),
+                    centerColor: const Color(0xFF8E1B4B),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                '달라진 그림 찾기',
+                style: TextStyle(
+                  color: Colors.black87,
+                  fontSize: 36,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '그림을 기억하고, 바뀐 곳을 찾아보세요',
+                style: TextStyle(color: Colors.black54, fontSize: 16),
+              ),
+              const SizedBox(height: 28),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const StageSelectScreen(),
+                    ),
+                  );
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 32, vertical: 8),
+                  child: Text('START', style: TextStyle(fontSize: 20)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────── 스테이지 선택 화면 ─────────────
+
+class StageSelectScreen extends StatefulWidget {
+  const StageSelectScreen({super.key});
+
+  @override
+  State<StageSelectScreen> createState() => _StageSelectScreenState();
+}
+
+class _StageSelectScreenState extends State<StageSelectScreen> {
+  Future<void> _openStage(int index) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => GameScreen(levelIndex: index)),
+    );
+    // 게임에서 돌아오면 클리어 표시를 새로 그려요
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text('스테이지 선택'),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: GridView.builder(
+        padding: const EdgeInsets.all(16),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 90,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+        ),
+        itemCount: levels.length,
+        itemBuilder: (context, i) => _buildTile(i),
+      ),
+    );
+  }
+
+  Widget _buildTile(int i) {
+    final unlocked = Progress.isUnlocked(i);
+    final cleared = Progress.cleared.contains(i);
+
+    Color petalColor;
+    Color centerColor;
+    if (!unlocked) {
+      petalColor = const Color(0xFFE0E0E0);
+      centerColor = const Color(0xFFBDBDBD);
+    } else if (cleared) {
+      petalColor = const Color(0xFFF06292);
+      centerColor = const Color(0xFF8E1B4B);
+    } else {
+      petalColor = const Color(0xFFF8BBD0);
+      centerColor = const Color(0xFF8E1B4B);
+    }
+
+    return GestureDetector(
+      onTap: unlocked ? () => _openStage(i) : null,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: FlowerPainter(
+                petalColor: petalColor,
+                centerColor: centerColor,
+              ),
+            ),
+          ),
+          Center(
+            child: unlocked
+                ? Text(
+              '${i + 1}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            )
+                : const Icon(Icons.lock, color: Colors.white, size: 16),
+          ),
+          if (cleared)
+            const Positioned(
+              right: 0,
+              bottom: 0,
+              child: Icon(Icons.check_circle, color: Colors.green, size: 22),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────── 게임 화면 ─────────────
 
 enum Phase { memorize, find }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key});
+  final int levelIndex;
+  const GameScreen({super.key, this.levelIndex = 0});
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  int _levelIndex = 0;
+  late int _levelIndex;
   Phase _phase = Phase.memorize;
   int _secondsLeft = memorizeSeconds;
   Timer? _timer;
@@ -82,14 +308,15 @@ class _GameScreenState extends State<GameScreen> {
   final Set<int> _found = {};
   int _mistakes = 0;
   Offset? _wrongTap;
-  Offset? _lastTap;
 
   Level get _level => levels[_levelIndex];
   bool get _cleared => _found.length == _level.answers.length;
+  bool get _failed => _mistakes >= maxMistakes && !_cleared;
 
   @override
   void initState() {
     super.initState();
+    _levelIndex = widget.levelIndex;
     _resetStage();
     _startTimer();
   }
@@ -107,7 +334,6 @@ class _GameScreenState extends State<GameScreen> {
     _found.clear();
     _mistakes = 0;
     _wrongTap = null;
-    _lastTap = null;
   }
 
   void _startTimer() {
@@ -143,20 +369,12 @@ class _GameScreenState extends State<GameScreen> {
     _startTimer();
   }
 
-  void _restartAll() {
-    setState(() {
-      _levelIndex = 0;
-      _resetStage();
-    });
-    _startTimer();
+  void _goToMenu() {
+    Navigator.of(context).pop();
   }
 
   void _onTap(Offset local, Size size) {
-    if (_phase != Phase.find || _cleared) return;
-
-    setState(() {
-      _lastTap = Offset(local.dx / size.width, local.dy / size.height);
-    });
+    if (_phase != Phase.find || _cleared || _failed) return;
 
     for (int i = 0; i < _level.answers.length; i++) {
       if (_found.contains(i)) continue;
@@ -167,6 +385,9 @@ class _GameScreenState extends State<GameScreen> {
       if (dx * dx + dy * dy <= r * r) {
         setState(() {
           _found.add(i);
+          if (_cleared) {
+            Progress.cleared.add(_levelIndex);
+          }
         });
         return;
       }
@@ -192,7 +413,7 @@ class _GameScreenState extends State<GameScreen> {
     final isMemorize = _phase == Phase.memorize;
     final level = _level;
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: Row(
           children: [
@@ -221,35 +442,46 @@ class _GameScreenState extends State<GameScreen> {
       message = '그림을\n기억하세요!';
     } else if (_cleared) {
       message = hasNext ? '클리어!' : '모든 스테이지\n클리어!';
+    } else if (_failed) {
+      message = '실패!\n다시 도전해\n보세요';
     } else {
       message = '바뀐 곳을\n찾아보세요!';
     }
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            'STAGE ${_levelIndex + 1}',
-            style: const TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 16),
-          ),
-          if (isMemorize) ...[
-            const SizedBox(height: 12),
-            Text(
-              '$_secondsLeft',
-              style: const TextStyle(
-                color: Colors.amber,
-                fontSize: 36,
-                fontWeight: FontWeight.bold,
+          Expanded(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'STAGE ${_levelIndex + 1}',
+                    style: const TextStyle(color: Colors.black54, fontSize: 14),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.black87, fontSize: 16),
+                  ),
+                  if (isMemorize) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '$_secondsLeft',
+                      style: const TextStyle(
+                        color: Colors.deepOrange,
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
+          ),
+          _actionButton(_goToMenu, '메뉴'),
         ],
       ),
     );
@@ -257,6 +489,7 @@ class _GameScreenState extends State<GameScreen> {
 
   Widget _buildRightPanel(bool isMemorize) {
     final total = _level.answers.length;
+    final lives = maxMistakes - _mistakes;
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
@@ -270,39 +503,32 @@ class _GameScreenState extends State<GameScreen> {
                 children: [
                   const Text(
                     '찾은 곳',
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                    style: TextStyle(color: Colors.black54, fontSize: 14),
                   ),
                   Text(
                     '${_found.length} / $total',
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Colors.black87,
                       fontSize: 24,
                     ),
                   ),
                   const SizedBox(height: 16),
                   const Text(
-                    '틀린 횟수',
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                    '남은 기회',
+                    style: TextStyle(color: Colors.black54, fontSize: 14),
                   ),
-                  Text(
-                    '$_mistakes',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                    ),
-                  ),
-                  if (showDebug && _lastTap != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'x ${_lastTap!.dx.toStringAsFixed(2)}\n'
-                          'y ${_lastTap!.dy.toStringAsFixed(2)}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.amber,
-                        fontSize: 12,
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(
+                      maxMistakes,
+                          (i) => Icon(
+                        Icons.favorite,
+                        size: 16,
+                        color: i < lives ? Colors.red : Colors.black12,
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -320,7 +546,7 @@ class _GameScreenState extends State<GameScreen> {
     } else if (_cleared) {
       return hasNext
           ? _actionButton(_nextLevel, '다음 스테이지')
-          : _actionButton(_restartAll, '처음부터 다시');
+          : _actionButton(_goToMenu, '스테이지 목록');
     } else {
       return _actionButton(_restartStage, '다시 도전');
     }
