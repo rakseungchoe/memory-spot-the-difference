@@ -50,6 +50,32 @@ class Level {
 
 // 스테이지 목록. 위에서부터 STAGE 1, 2, 3 순서예요.
 const List<Level> levels = [
+  // 공원
+  Level(
+    originalImage: 'assets/images/park_a.png',
+    changedImage: 'assets/images/park_b.png',
+    aspectRatio: 1152 / 864,
+    answers: [
+      Answer(0.155, 0.650, 0.10), // 벤치 (사라진 자리)
+      Answer(0.427, 0.536, 0.045), // 오른쪽 오리 (사라진 자리)
+      Answer(0.777, 0.123, 0.09), // 오른쪽 위 구름 (사라진 자리)
+      Answer(0.877, 0.515, 0.09), // 미끄럼틀 (사라진 자리)
+      Answer(0.629, 0.741, 0.07), // 세발자전거
+    ],
+  ),
+  // 바닷가
+  Level(
+    originalImage: 'assets/images/beach_a.png',
+    changedImage: 'assets/images/beach_b.png',
+    aspectRatio: 1152 / 864,
+    answers: [
+      Answer(0.193, 0.300, 0.12), // 파라솔
+      Answer(0.573, 0.475, 0.08), // 서핑보드 (사라진 자리)
+      Answer(0.903, 0.451, 0.06), // 바다 위 튜브 (사라진 자리)
+      Answer(0.502, 0.877, 0.06), // 비치볼 (사라진 자리)
+      Answer(0.293, 0.866, 0.05), // 양동이
+    ],
+  ),
   // 부엌
   Level(
     originalImage: 'assets/images/kitchen_a.png',
@@ -78,44 +104,92 @@ const List<Level> levels = [
   ),
 ];
 
+// 스테이지 선택 화면의 구간 제목
+class Section {
+  final String title;
+  final int start; // 시작 스테이지 (0부터 센 번호)
+  final int end; // 끝 스테이지 (이 번호는 포함하지 않아요)
+  const Section(this.title, this.start, this.end);
+}
+
+const List<Section> sections = [
+  Section('쉬움', 0, 10), // STAGE 1 ~ 10
+  Section('보통', 10, 20), // STAGE 11 ~ 20
+  Section('어려움', 20, 30), // STAGE 21 ~ 30
+];
+
 const int memorizeSeconds = 30; // 원본을 보여주는 시간
 const int maxMistakes = 5; // 틀릴 수 있는 횟수
 const bool debugTools = true; // 개발용 버튼 (출시 전에는 false로 바꿔요)
 
+// 틀린 횟수에 따른 별 개수
+int starsForMistakes(int mistakes) {
+  if (mistakes <= 1) return 3;
+  if (mistakes <= 3) return 2;
+  return 1;
+}
+
+// 별 3칸을 그려요 (채워진 별 개수만큼 노란색)
+Widget buildStars(int count, double size) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: List.generate(
+      3,
+          (i) => Icon(
+        i < count ? Icons.star : Icons.star_border,
+        size: size,
+        color: i < count ? Colors.amber.shade700 : Colors.black26,
+      ),
+    ),
+  );
+}
+
 // 클리어 기록 (폰에 저장돼서 앱을 껐다 켜도 남아요)
 class Progress {
-  static const String _key = 'cleared_stages';
-  static final Set<int> cleared = {};
+  static const String _key = 'stage_stars';
+  static final Map<int, int> stars = {}; // 스테이지 번호 -> 최고 별 개수
+
+  static bool isCleared(int index) => stars.containsKey(index);
 
   // 저장된 기록 불러오기
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(_key) ?? [];
-    cleared
-      ..clear()
-      ..addAll(saved.map(int.parse));
+    stars.clear();
+    for (final item in saved) {
+      final parts = item.split(':');
+      if (parts.length == 2) {
+        final index = int.tryParse(parts[0]);
+        final count = int.tryParse(parts[1]);
+        if (index != null && count != null) {
+          stars[index] = count;
+        }
+      }
+    }
   }
 
-  // 클리어한 스테이지 저장하기
-  static Future<void> markCleared(int index) async {
-    cleared.add(index);
+  // 클리어 기록 저장하기 (더 좋은 기록일 때만 바꿔요)
+  static Future<void> saveStars(int index, int count) async {
+    if (count > (stars[index] ?? 0)) {
+      stars[index] = count;
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
       _key,
-      cleared.map((e) => e.toString()).toList(),
+      stars.entries.map((e) => '${e.key}:${e.value}').toList(),
     );
   }
 
   // 기록 전체 지우기 (개발용)
   static Future<void> reset() async {
-    cleared.clear();
+    stars.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
   }
 
   // 첫 스테이지이거나, 바로 앞 스테이지를 클리어했으면 열려 있어요
   static bool isUnlocked(int index) {
-    return index == 0 || cleared.contains(index - 1);
+    return index == 0 || isCleared(index - 1);
   }
 }
 
@@ -266,22 +340,56 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
             ),
         ],
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 90,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-        ),
-        itemCount: levels.length,
-        itemBuilder: (context, i) => _buildTile(i),
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: CustomScrollView(slivers: _buildSlivers()),
       ),
     );
   }
 
+  // 구간 제목 + 스테이지 칸을 구간마다 이어 붙여요
+  List<Widget> _buildSlivers() {
+    final slivers = <Widget>[];
+    for (final section in sections) {
+      if (section.start >= levels.length) break;
+      final end = math.min(section.end, levels.length);
+
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
+            child: Text(
+              section.title,
+              style: const TextStyle(
+                color: Colors.black87,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      );
+      slivers.add(
+        SliverGrid(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 90,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+          ),
+          delegate: SliverChildBuilderDelegate(
+                (context, i) => _buildTile(section.start + i),
+            childCount: end - section.start,
+          ),
+        ),
+      );
+    }
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
+    return slivers;
+  }
+
   Widget _buildTile(int i) {
     final unlocked = Progress.isUnlocked(i);
-    final cleared = Progress.cleared.contains(i);
+    final cleared = Progress.isCleared(i);
 
     Color petalColor;
     Color centerColor;
@@ -298,34 +406,38 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
 
     return GestureDetector(
       onTap: unlocked ? () => _openStage(i) : null,
-      child: Stack(
+      child: Column(
         children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: FlowerPainter(
-                petalColor: petalColor,
-                centerColor: centerColor,
-              ),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: FlowerPainter(
+                      petalColor: petalColor,
+                      centerColor: centerColor,
+                    ),
+                  ),
+                ),
+                Center(
+                  child: unlocked
+                      ? Text(
+                    '${i + 1}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                      : const Icon(Icons.lock, color: Colors.white, size: 16),
+                ),
+              ],
             ),
           ),
-          Center(
-            child: unlocked
-                ? Text(
-              '${i + 1}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            )
-                : const Icon(Icons.lock, color: Colors.white, size: 16),
+          SizedBox(
+            height: 18,
+            child: cleared ? buildStars(Progress.stars[i] ?? 0, 14) : null,
           ),
-          if (cleared)
-            const Positioned(
-              right: 0,
-              bottom: 0,
-              child: Icon(Icons.check_circle, color: Colors.green, size: 22),
-            ),
         ],
       ),
     );
@@ -431,7 +543,7 @@ class _GameScreenState extends State<GameScreen> {
         setState(() {
           _found.add(i);
           if (_cleared) {
-            Progress.markCleared(_levelIndex);
+            Progress.saveStars(_levelIndex, starsForMistakes(_mistakes));
           }
         });
         return;
@@ -511,6 +623,10 @@ class _GameScreenState extends State<GameScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.black87, fontSize: 16),
                   ),
+                  if (_cleared) ...[
+                    const SizedBox(height: 12),
+                    buildStars(starsForMistakes(_mistakes), 22),
+                  ],
                   if (isMemorize) ...[
                     const SizedBox(height: 12),
                     Text(
