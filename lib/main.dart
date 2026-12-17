@@ -102,6 +102,19 @@ const List<Level> levels = [
       Answer(0.514, 0.110, 0.05), // 깃발
     ],
   ),
+  // 농장
+  Level(
+    originalImage: 'assets/images/farm_a.png',
+    changedImage: 'assets/images/farm_b.png',
+    aspectRatio: 1152 / 864,
+    answers: [
+      Answer(0.835, 0.634, 0.09), // 손수레의 넘치는 짚
+      Answer(0.428, 0.922, 0.04), // 닭 아래 달걀
+      Answer(0.143, 0.446, 0.05), // 트랙터 운전석의 사람
+      Answer(0.159, 0.076, 0.055), // 왼쪽 위 작은 구름
+      Answer(0.965, 0.536, 0.04), // 세 번째 흰 꽃
+    ],
+  ),
 ];
 
 // 스테이지 선택 화면의 구간 제목
