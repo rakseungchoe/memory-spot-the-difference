@@ -1,17 +1,61 @@
-# game_01
+# 달라진 그림 찾기 (Memory Spot the Difference)
 
-A new Flutter project.
+Flutter로 개발한 가로 화면 기반 기억력·관찰력 퍼즐 게임입니다. 원본 그림을 기억한 뒤, 변경된 그림에서 달라진 부분을 찾아 스테이지를 클리어합니다.
 
-## Getting Started
+> 개인 개발 포트폴리오용 프로토타입입니다. Android 에뮬레이터에서 전체 30개 정식 스테이지의 플레이 테스트를 완료했으며, 앱 스토어 정식 출시는 진행하지 않았습니다.
 
-This project is a starting point for a Flutter application.
+## 주요 기능
 
-A few resources to get you started if this is your first Flutter project:
+- 정식 스테이지 30개, 변경점 150개와 별도의 체험형 튜토리얼
+- 쉬움 · 보통 · 어려움 3단계 난이도
+- 제한 시간, 정답 좌표 기반 터치 판정, 오답 가능 횟수
+- 정답 수에 따른 별점과 다음 스테이지 잠금 해제
+- 최고 별점 및 스테이지 진행 기록의 기기 내 저장
+- 무궁화 모양 스테이지 선택 화면 및 전체 별점 표시
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## 게임 규칙
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+| 구간 | 그림 기억 시간 | 정답 찾기 시간 | 변경점 |
+| --- | ---: | ---: | ---: |
+| 튜토리얼 | 60초 | 90초 | 5개 |
+| 쉬움 (1~10) | 60초 | 90초 | 5개 |
+| 보통 (11~20) | 90초 | 90초 | 5개 |
+| 어려움 (21~30) | 120초 | 90초 | 5개 |
+
+- 기억 단계에서 SKIP을 선택하면 바로 정답 찾기를 시작할 수 있습니다.
+- 5개 모두 찾으면 즉시 별 3개로 클리어합니다.
+- 오답 기회가 남은 상태에서 시간이 종료되면 4개는 별 2개, 3개는 별 1개를 획득합니다. 2개 이하는 실패입니다.
+- 오답 기회 5회를 모두 소진하면 실패합니다. 이미 발견한 정답을 다시 터치해도 기회는 차감되지 않습니다.
+- 튜토리얼 별점은 정식 스테이지 누적 별점(90개)에 포함되지 않습니다.
+
+## 기술 스택
+
+- Flutter / Dart
+- Android
+- SharedPreferences: 진행 기록 저장
+- Timer / Stopwatch: 제한 시간 관리
+- CustomPainter: 무궁화 스테이지 UI
+- GestureDetector 및 정규화 좌표: 이미지 크기에 따른 정답 판정
+- PNG 일러스트: 원본/변경 이미지 쌍
+
+## 실행 방법
+
+Flutter SDK 및 Android 개발 환경이 설치된 상태에서 프로젝트 루트에서 실행합니다.
+
+```bash
+flutter pub get
+flutter run
+```
+
+`lib/main.dart`에 게임 규칙, 스테이지 데이터, 화면 구성 및 진행 기록 저장 로직이 포함되어 있습니다. 이미지 에셋은 `assets/images/`에 있습니다.
+
+## 개발 및 검증
+
+- 장면별 변경점 기획과 그림 검수, 난이도 조절을 반복했습니다.
+- Android 에뮬레이터에서 정식 30개 스테이지와 튜토리얼을 플레이 테스트했습니다.
+- 정식 스테이지 테스트 결과 누적 별 86/90개를 확인했습니다.
+- 실제 스마트폰의 작은 화면에서 이미지 세부 요소의 가독성, 확대 UX 및 화면 크기별 레이아웃 검증은 남아 있습니다. 스토어 배포 및 iOS 검증은 수행하지 않았습니다. 개발용 진행 기록 초기화 버튼은 테스트 목적으로 유지되어 있습니다.
+
+## AI 활용
+
+이미지 제작에는 Gemini를, 코드 작성 및 수정 보조에는 ChatGPT를 활용했습니다. 게임의 기획, 변경점 결정, 난이도 조절, 이미지 검수와 테스트는 개발자가 직접 진행했습니다.
